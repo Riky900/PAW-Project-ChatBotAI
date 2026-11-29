@@ -31,6 +31,11 @@ app.use((req, res) => {
   res.status(404).json({ status: 'error', message: 'Endpoint tidak ditemukan' });
 });
 
-app.listen(config.port, () => {
-  console.log(`Server berjalan di http://localhost:${config.port}`);
-});
+// Server hanya jalan kalau file ini dijalankan langsung (bukan saat di-import oleh test)
+if (require.main === module) {
+  app.listen(config.port, () => {
+    console.log(`Server berjalan di http://localhost:${config.port}`);
+  });
+}
+
+module.exports = app;
