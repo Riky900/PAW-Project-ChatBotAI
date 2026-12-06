@@ -1,5 +1,7 @@
 const produkModel = require('../models/produkModel');
 const config = require('../config/config');
+const { validasiProduk } = require('../utils/validasiProduk');
+const { bersihkanTeks } = require('../utils/sanitize');
 
 const ADMIN_PASS = 'makkauhijau';
 
@@ -21,7 +23,14 @@ const loginAdmin = (req, res) => {
 // GET /api/produk -> JSON
 const getProdukApi = async (req, res) => {
   try {
-    const dataProduk = await produkModel.getAll();
+    // ?q=kata -> pencarian (query parameterized di model); tanpa q -> semua produk
+    let dataProduk;
+    if (req.query.q !== undefined) {
+      const q = typeof req.query.q === 'string' ? bersihkanTeks(req.query.q).slice(0, 100) : '';
+      dataProduk = q ? await produkModel.cari(q) : await produkModel.getAll();
+    } else {
+      dataProduk = await produkModel.getAll();
+    }
     res.json(dataProduk);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -31,8 +40,12 @@ const getProdukApi = async (req, res) => {
 // POST /api/produk -> Tambah produk
 const tambahProdukApi = async (req, res) => {
   if (!cekPasswordAdmin(req, res)) return;
+  const hasil = validasiProduk(req.body);
+  if (!hasil.valid) {
+    return res.status(400).json({ success: false, message: 'Data produk tidak valid.', errors: hasil.errors });
+  }
   try {
-    const id = await produkModel.create(req.body);
+    const id = await produkModel.create(hasil.data);
     res.status(201).json({ success: true, id, message: 'Produk berhasil ditambahkan!' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -42,8 +55,12 @@ const tambahProdukApi = async (req, res) => {
 // PUT /api/produk/:id -> Edit produk
 const editProdukApi = async (req, res) => {
   if (!cekPasswordAdmin(req, res)) return;
+  const hasil = validasiProduk(req.body);
+  if (!hasil.valid) {
+    return res.status(400).json({ success: false, message: 'Data produk tidak valid.', errors: hasil.errors });
+  }
   try {
-    await produkModel.update(req.params.id, req.body);
+    await produkModel.update(req.params.id, hasil.data);
     res.json({ success: true, message: 'Produk berhasil diperbarui!' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
