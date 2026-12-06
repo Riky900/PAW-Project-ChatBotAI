@@ -3,6 +3,7 @@
 // Jalankan dengan: node server.js   (atau: npx nodemon server.js)
 const express = require('express');
 const path = require('path');
+const securityDemoRoutes = require('./routes/securityDemoRoutes'); // demo HTML escaping (Week 12, lokal saja)
 
 const config = require('./config/config');
 const logger = require('./middlewares/logger');
@@ -40,6 +41,7 @@ const sisipkanChatExtras = (req, res, next) => {
 };
 
 // API: chatExtraRoutes lebih dulu agar /api/chat memakai handler baru
+app.use('/', securityDemoRoutes); // GET /demo-escape?input=...
 app.use('/api', chatExtraRoutes);
 app.use('/api', apiRoutes);
 

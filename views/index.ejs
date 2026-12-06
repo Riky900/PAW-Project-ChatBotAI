@@ -471,6 +471,13 @@
       location.reload();
     });
 
+    // Helper escape HTML untuk data yang dimasukkan lewat innerHTML
+    function esc(v) {
+      return String(v === null || v === undefined ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     async function muatTabelAdmin() {
       var tbody = document.getElementById('admin-table-body');
       try {
@@ -480,15 +487,16 @@
           tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada produk.</td></tr>';
           return;
         }
-        tbody.innerHTML = adminDaftarProduk.map(function (p) {
+                tbody.innerHTML = adminDaftarProduk.map(function (p) {
+          // Semua data dari database di-escape dulu sebelum masuk innerHTML (cegah stored XSS)
           return '<tr>' +
-            '<td><strong>' + p.nama + '</strong><br><small class="text-muted text-truncate d-inline-block" style="max-width:200px;">' + (p.deskripsi || '-') + '</small></td>' +
-            '<td><span class="badge bg-secondary-subtle text-dark">' + p.kategori + '</span></td>' +
+            '<td><strong>' + esc(p.nama) + '</strong><br><small class="text-muted text-truncate d-inline-block" style="max-width:200px;">' + esc(p.deskripsi || '-') + '</small></td>' +
+            '<td><span class="badge bg-secondary-subtle text-dark">' + esc(p.kategori) + '</span></td>' +
             '<td>Rp ' + Number(p.harga).toLocaleString('id-ID') + '</td>' +
-            '<td>' + p.stok + '</td>' +
+            '<td>' + Number(p.stok) + '</td>' +
             '<td class="text-end text-nowrap">' +
-              '<button class="btn btn-sm btn-outline-primary me-1" onclick="pilihEditProduk(' + p.id + ')">Edit</button>' +
-              '<button class="btn btn-sm btn-outline-danger" onclick="hapusProdukAdmin(' + p.id + ', \'' + p.nama.replace(/'/g, "\\'") + '\')">Hapus</button>' +
+              '<button class="btn btn-sm btn-outline-primary me-1" onclick="pilihEditProduk(' + Number(p.id) + ')">Edit</button>' +
+              '<button class="btn btn-sm btn-outline-danger" data-nama="' + esc(p.nama) + '" onclick="hapusProdukAdmin(' + Number(p.id) + ', this.dataset.nama)">Hapus</button>' +
             '</td>' +
           '</tr>';
         }).join('');

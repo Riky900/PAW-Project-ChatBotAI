@@ -17,6 +17,17 @@ const cariDalamTeks = async (teks) => {
     produk.find((p) => p.nama.toLowerCase().split(' ').some((kata) => kata.length > 4 && t.includes(kata)));
 };
 
+// Pencarian produk: input pengguna dikirim sebagai PARAMETER (?), bukan digabung ke string SQL
+const cari = async (kata) => {
+  const aman = String(kata).replace(/[\\%_]/g, '\\$&'); // wildcard LIKE diperlakukan sebagai teks biasa
+  const like = `%${aman}%`;
+  const [rows] = await db.query(
+    'SELECT * FROM produk WHERE nama LIKE ? OR kategori LIKE ? ORDER BY id DESC',
+    [like, like]
+  );
+  return rows;
+};
+
 const create = async ({ gambar, nama, kategori, harga, stok, deskripsi }) => {
   const [result] = await db.query(
     'INSERT INTO produk (gambar, nama, kategori, harga, stok, deskripsi) VALUES (?, ?, ?, ?, ?, ?)',
@@ -36,4 +47,4 @@ const remove = async (id) => {
   await db.query('DELETE FROM produk WHERE id = ?', [Number(id)]);
 };
 
-module.exports = { getAll, getById, cariDalamTeks, create, update, remove };
+module.exports = { getAll, getById, cari, cariDalamTeks, create, update, remove };
