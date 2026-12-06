@@ -2,6 +2,7 @@
 const userModel = require('../models/userModel');
 const { hashPassword, cekPassword, setCookieLogin, hapusCookie } = require('../utils/auth');
 const { halamanAwal } = require('../middlewares/auth');
+const { bersihkanTeks } = require('../utils/sanitize');
 
 const ROLES = ['pelanggan', 'admin', 'manager'];
 // Admin & manager mendaftar memakai kode akses (bisa diubah lewat .env)
@@ -48,7 +49,8 @@ const prosesLogin = async (req, res) => {
 };
 
 const prosesDaftar = async (req, res) => {
-  const { nama, email, password, konfirmasi, kode } = req.body;
+  const { email, password, konfirmasi, kode } = req.body;
+  const nama = bersihkanTeks(req.body.nama);
   const role = ROLES.includes(req.body.role) ? req.body.role : 'pelanggan';
   const values = { nama: nama || '', email: email || '' };
   const gagal = (pesan, status = 400) => tampil(res.status(status), { mode: 'daftar', role, values, error: pesan });
