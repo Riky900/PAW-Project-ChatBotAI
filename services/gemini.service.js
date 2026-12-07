@@ -1,5 +1,5 @@
 // services/gemini.service.js
-const { ai } = require('../config/gemini.js');
+const { ai, MODEL_NAME } = require('../config/gemini.js');
 const produkModel = require('../models/produkModel.js');
 
 async function generateChatResponse(userMessage) {
@@ -29,14 +29,14 @@ async function generateChatResponse(userMessage) {
 
     // Gunakan model gemini-2.5-flash yang valid dan cepat
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash',
       contents: [
         { role: 'user', parts: [{ text: userMessage }] }
       ],
       config: {
         systemInstruction: systemInstruction,
         temperature: 0.3,
-        maxOutputTokens: 300,
+        maxOutputTokens: 1024,
       }
     });
 
