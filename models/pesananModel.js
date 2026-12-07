@@ -1,50 +1,70 @@
+// models/pesananModel.js
+// Model pesanan (tabel `pesanan`). Dipakai oleh chatCerdasController dan panelController.
 const db = require('../config/database');
 
-const getAll = async () => {
-  const [rows] = await db.query('SELECT * FROM produk ORDER BY id DESC');
-  return rows;
-};
+const STATUS = ['Menunggu Pembayaran', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan'];
 
-const getById = async (id) => {
-  const [rows] = await db.query('SELECT * FROM produk WHERE id = ?', [Number(id)]);
+// Satu pesanan milik pengguna tertentu (dipakai chatbot: pelanggan hanya boleh lihat pesanannya sendiri)
+const findForUser = async (nomor, penggunaId) => {
+  const [rows] = await db.query(
+    'SELECT * FROM pesanan WHERE nomor_pesanan = ? AND pengguna_id = ? LIMIT 1',
+    [String(nomor), Number(penggunaId)]
+  );
   return rows[0];
 };
 
-const cariDalamTeks = async (teks) => {
-  const produk = await getAll();
-  const t = teks.toLowerCase();
-  return produk.find((p) => t.includes(p.nama.toLowerCase())) ||
-    produk.find((p) => p.nama.toLowerCase().split(' ').some((kata) => kata.length > 4 && t.includes(kata)));
-};
-
-// Pencarian produk: input pengguna dikirim sebagai PARAMETER (?), bukan digabung ke string SQL
-const cari = async (kata) => {
-  const aman = String(kata).replace(/[\\%_]/g, '\\$&'); // wildcard LIKE diperlakukan sebagai teks biasa
-  const like = `%${aman}%`;
+// Semua pesanan milik satu pelanggan (halaman "Pesanan Saya")
+const listByUser = async (penggunaId) => {
   const [rows] = await db.query(
-    'SELECT * FROM produk WHERE nama LIKE ? OR kategori LIKE ? ORDER BY id DESC',
-    [like, like]
+    'SELECT * FROM pesanan WHERE pengguna_id = ? ORDER BY id DESC',
+    [Number(penggunaId)]
   );
   return rows;
 };
 
-const create = async ({ gambar, nama, kategori, harga, stok, deskripsi }) => {
-  const [result] = await db.query(
-    'INSERT INTO produk (gambar, nama, kategori, harga, stok, deskripsi) VALUES (?, ?, ?, ?, ?, ?)',
-    [gambar || '/images/headset.svg', nama, kategori, Number(harga), Number(stok), deskripsi]
+// Semua pesanan + nama pelanggan (panel admin)
+const listAll = async () => {
+  const [rows] = await db.query(
+    `SELECT p.*, u.nama AS nama_pelanggan
+     FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id
+     ORDER BY p.id DESC`
   );
-  return result.insertId;
+  return rows;
 };
 
-const update = async (id, { gambar, nama, kategori, harga, stok, deskripsi }) => {
+// Buat pesanan baru, kembalikan nomor pesanan (contoh: ORD-1001)
+const create = async ({ penggunaId, produkId, jumlah }) => {
+  const qty = Number(jumlah);
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1000) {
+    throw new Error('Jumlah harus bilangan bulat antara 1 dan 1000.');
+  }
+
+  const [[produk]] = await db.query('SELECT id, nama, harga, stok FROM produk WHERE id = ?', [Number(produkId)]);
+  if (!produk) throw new Error('Produk tidak ditemukan.');
+
+  const [[pengguna]] = await db.query('SELECT id FROM pengguna WHERE id = ?', [Number(penggunaId)]);
+  if (!pengguna) throw new Error('Pelanggan tidak ditemukan.');
+
+  // Kurangi stok secara atomik; gagal jika stok tidak cukup
+  const [upd] = await db.query('UPDATE produk SET stok = stok - ? WHERE id = ? AND stok >= ?', [qty, produk.id, qty]);
+  if (upd.affectedRows === 0) throw new Error(`Stok ${produk.nama} tidak cukup.`);
+
+  const [[{ berikut }]] = await db.query('SELECT COALESCE(MAX(id), 0) + 1 AS berikut FROM pesanan');
+  const nomor = 'ORD-' + (1000 + Number(berikut));
+
   await db.query(
-    'UPDATE produk SET gambar = ?, nama = ?, kategori = ?, harga = ?, stok = ?, deskripsi = ? WHERE id = ?',
-    [gambar || '/images/headset.svg', nama, kategori, Number(harga), Number(stok), deskripsi, Number(id)]
+    `INSERT INTO pesanan (nomor_pesanan, pengguna_id, produk_id, nama_produk, jumlah, total, status)
+     VALUES (?, ?, ?, ?, ?, ?, 'Diproses')`,
+    [nomor, pengguna.id, produk.id, produk.nama, qty, produk.harga * qty]
   );
+  return nomor;
 };
 
-const remove = async (id) => {
-  await db.query('DELETE FROM produk WHERE id = ?', [Number(id)]);
+// Ubah status (dan estimasi tiba) oleh admin
+const updateStatus = async (id, status, estimasiTiba) => {
+  if (!STATUS.includes(status)) throw new Error('Status pesanan tidak valid.');
+  const estimasi = estimasiTiba && /^\d{4}-\d{2}-\d{2}$/.test(estimasiTiba) ? estimasiTiba : null;
+  await db.query('UPDATE pesanan SET status = ?, estimasi_tiba = ? WHERE id = ?', [status, estimasi, Number(id)]);
 };
 
-module.exports = { getAll, getById, cari, cariDalamTeks, create, update, remove };
+module.exports = { STATUS, findForUser, listByUser, listAll, create, updateStatus };
