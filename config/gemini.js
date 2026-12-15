@@ -9,7 +9,11 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 // Model lama gemini-2.5-flash sudah tidak tersedia untuk pengguna baru (error 404).
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
+// Dicek setiap kali AI dipanggil (bukan sekali saat start), jadi perubahan .env langsung terbaca
+const adaApiKey = () => Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+
 module.exports = {
   ai,
-  MODEL_NAME
+  MODEL_NAME,
+  adaApiKey
 };

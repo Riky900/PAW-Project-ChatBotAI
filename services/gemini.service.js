@@ -1,5 +1,5 @@
 // services/gemini.service.js
-const { ai, MODEL_NAME } = require('../config/gemini.js');
+const { ai, MODEL_NAME, adaApiKey } = require('../config/gemini.js');
 const produkModel = require('../models/produkModel.js');
 const { formatRupiah } = require('../utils/formatter');
 
@@ -8,9 +8,46 @@ const JEDA_DASAR_MS = 500;      // jeda antar percobaan: 0,5 dtk, 1 dtk, ...
 
 const tunggu = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Error khusus layanan AI: properti `code` dipakai controller untuk memilih pesan yang informatif
+class AIError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'AIError';
+    this.code = code; // API_KEY_MISSING | QUOTA_HABIS | AI_GAGAL
+  }
+}
+
+// 429 yang berisi kata quota / RESOURCE_EXHAUSTED = kuota/token habis (percuma di-retry)
+const kuotaHabis = (error) =>
+  Boolean(error && error.status === 429 &&
+    /quota|resource_exhausted|exceeded/i.test(String(error.message || '')));
+
 const errorSementara = (error) =>
-  error && (error.status === 503 || error.status === 429 ||
-    (error.message && error.message.includes('503')));
+  Boolean(error && !kuotaHabis(error) && (error.status === 503 || error.status === 429 ||
+    (error.message && error.message.includes('503'))));
+
+// Cek kondisi yang bikin AI pasti gagal sebelum request dikirim.
+// AI_SIMULASI_ERROR (key | quota) hanya untuk pengujian lokal, tidak aktif di production.
+function cekKesiapanAI() {
+  const simulasi = process.env.NODE_ENV !== 'production' ? process.env.AI_SIMULASI_ERROR : '';
+  if (!adaApiKey() || simulasi === 'key') {
+    throw new AIError('API_KEY_MISSING', 'GEMINI_API_KEY belum diatur di server.');
+  }
+  if (simulasi === 'quota') {
+    throw new AIError('QUOTA_HABIS', 'Simulasi: kuota API Gemini habis (429 RESOURCE_EXHAUSTED).');
+  }
+}
+
+// Ambil info pemakaian token dari respons Gemini (kalau tersedia)
+function ambilUsage(response) {
+  const u = response && response.usageMetadata;
+  if (!u) return null;
+  return {
+    inputTokens: u.promptTokenCount ?? null,
+    outputTokens: u.candidatesTokenCount ?? null,
+    totalTokens: u.totalTokenCount ?? null,
+  };
+}
 
 // Panggil Gemini dengan retry singkat untuk error sementara (server sibuk / kuota per menit)
 async function panggilGemini(params) {
@@ -33,7 +70,10 @@ function daftarProdukTeks(daftarProduk) {
     .join('\n');
 }
 
-async function generateChatResponse(userMessage) {
+// Versi lengkap: mengembalikan { text, usage, ms }. generateChatResponse di bawah hanya mengambil teksnya.
+async function generateChatDetail(userMessage) {
+  cekKesiapanAI(); // API key kosong / simulasi error -> lempar AIError sebelum memanggil Gemini
+
   let daftarProduk = [];
   try {
     // getAll() mengambil data dari database MySQL
@@ -76,26 +116,42 @@ async function generateChatResponse(userMessage) {
       }
     });
 
-    console.log(`Respons diterima dalam ${Date.now() - startTime} ms`);
-    return response.text;
+    const ms = Date.now() - startTime;
+    console.log(`Respons diterima dalam ${ms} ms`);
+    return { text: response.text, usage: ambilUsage(response), ms };
   } catch (error) {
     console.error('Error pada Gemini Service:', error);
 
     // Fallback jika Google 503 / overload (setelah retry): tampilkan katalog langsung dari database
     if (errorSementara(error) && error.status !== 429) {
       const katalog = daftarProdukTeks(daftarProduk);
-      return (
-        'Maaf ya, sistem AI sedang mengalami lonjakan trafik (503).' +
-        (katalog
-          ? ` Sementara itu, berikut produk yang tersedia di katalog kami:\n${katalog}`
-          : ' Silakan coba lagi sebentar lagi.')
-      );
+      return {
+        text:
+          'Maaf ya, sistem AI sedang mengalami lonjakan trafik (503).' +
+          (katalog
+            ? ` Sementara itu, berikut produk yang tersedia di katalog kami:\n${katalog}`
+            : ' Silakan coba lagi sebentar lagi.'),
+        usage: null,
+        ms: null,
+      };
     }
 
-    throw new Error('Gagal terhubung ke layanan AI Gemini.');
+    // Kuota/token habis: tidak ada jawaban palsu, lempar error khusus
+    if (kuotaHabis(error)) {
+      throw new AIError('QUOTA_HABIS', 'Kuota API Gemini habis.');
+    }
+
+    throw new AIError('AI_GAGAL', 'Gagal terhubung ke layanan AI Gemini.');
   }
+}
+
+async function generateChatResponse(userMessage) {
+  const hasil = await generateChatDetail(userMessage);
+  return hasil.text;
 }
 
 module.exports = {
   generateChatResponse,
+  generateChatDetail,
+  AIError,
 };

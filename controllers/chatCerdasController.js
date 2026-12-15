@@ -11,6 +11,13 @@ const BATAS_GAGAL = 2;
 const TIMEOUT_AI_MS = 25000;
 const PESAN_CADANGAN =
   'Maaf, layanan AI sedang lambat atau tidak tersedia. Silakan coba lagi sebentar lagi, atau tekan "Hubungi staf" agar tim kami membantu.';
+// Pesan untuk pengguna per jenis error AI (tidak pernah menampilkan API key atau detail internal)
+const PESAN_ERROR_AI = {
+  API_KEY_MISSING:
+    'Layanan AI belum dikonfigurasi di server (API key belum diatur). Silakan hubungi administrator atau tekan "Hubungi staf".',
+  QUOTA_HABIS:
+    'Kuota layanan AI sedang habis. Silakan coba lagi nanti atau tekan "Hubungi staf" agar tim kami membantu.',
+};
 const POLA_GAGAL = /(maaf|tidak (dapat|bisa) (membantu|menjawab)|di luar (konteks|cakupan)|tidak memiliki informasi|tidak ada (di|dalam) (sumber|data))/i;
 
 const tglIndo = (d) => (d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-');
@@ -62,8 +69,8 @@ async function jawab(message, user) {
     if (!teks || !String(teks).trim()) return { reply: PESAN_CADANGAN, gagal: true };
     return { reply: String(teks).trim(), gagal: POLA_GAGAL.test(teks) };
   } catch (err) {
-    console.error('Chat AI gagal:', err.message);
-    return { reply: PESAN_CADANGAN, gagal: true };
+    console.error('Chat AI gagal:', err.code || '', err.message);
+    return { reply: PESAN_ERROR_AI[err.code] || PESAN_CADANGAN, gagal: true, kodeError: err.code || 'AI_GAGAL' };
   }
 }
 
@@ -88,7 +95,7 @@ async function kirimPesanCerdas(req, res) {
 
     return res.status(200).json({
       success: true,
-      data: { reply: hasil.reply, saran_staf: saranStaf, waktu_ms: ms },
+      data: { reply: hasil.reply, saran_staf: saranStaf, waktu_ms: ms, ai_error: hasil.kodeError || null },
       balasan: hasil.reply,
     });
   } catch (error) {
