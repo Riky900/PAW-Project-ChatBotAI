@@ -32,6 +32,30 @@ const listAll = async () => {
   return rows;
 };
 
+// Satu pesanan berdasarkan nomor + nama pelanggan + sisa stok produk (untuk notifikasi Telegram)
+const findByNomor = async (nomor) => {
+  const [rows] = await db.query(
+    `SELECT p.*, u.nama AS nama_pelanggan, pr.stok AS sisa_stok
+     FROM pesanan p
+     JOIN pengguna u ON u.id = p.pengguna_id
+     LEFT JOIN produk pr ON pr.id = p.produk_id
+     WHERE p.nomor_pesanan = ? LIMIT 1`,
+    [String(nomor)]
+  );
+  return rows[0];
+};
+
+// N pesanan terbaru + nama pelanggan (untuk command /pesanan)
+const listTerbaru = async (batas = 5) => {
+  const [rows] = await db.query(
+    `SELECT p.*, u.nama AS nama_pelanggan
+     FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id
+     ORDER BY p.id DESC LIMIT ?`,
+    [Number(batas)]
+  );
+  return rows;
+};
+
 // Buat pesanan baru, kembalikan nomor pesanan (contoh: ORD-1001)
 const create = async ({ penggunaId, produkId, jumlah }) => {
   const qty = Number(jumlah);
@@ -67,4 +91,4 @@ const updateStatus = async (id, status, estimasiTiba) => {
   await db.query('UPDATE pesanan SET status = ?, estimasi_tiba = ? WHERE id = ?', [status, estimasi, Number(id)]);
 };
 
-module.exports = { STATUS, findForUser, listByUser, listAll, create, updateStatus };
+module.exports = { STATUS, findForUser, listByUser, listAll, findByNomor, listTerbaru, create, updateStatus };

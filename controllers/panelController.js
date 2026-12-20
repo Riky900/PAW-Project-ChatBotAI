@@ -5,6 +5,7 @@ const percakapanModel = require('../models/percakapanModel');
 const produkModel = require('../models/produkModel');
 const userModel = require('../models/userModel');
 const statistikModel = require('../models/statistikModel');
+const notifikasi = require('../services/notifikasi.service');
 
 const kembali = (res, url, pesan, tipe = 'success') =>
   res.redirect(`${url}${url.includes('?') ? '&' : '?'}pesan=${encodeURIComponent(pesan)}&tipe=${tipe}`);
@@ -31,6 +32,7 @@ const buatPesanan = async (req, res) => {
     const nomor = await pesananModel.create({
       penggunaId: req.user.id, produkId: req.body.produk_id, jumlah: req.body.jumlah,
     });
+    notifikasi.kirimPesananBaru(nomor); // kirim ke Telegram setelah pesanan tersimpan
     kembali(res, '/pesanan', `Pesanan ${nomor} berhasil dibuat.`);
   } catch (err) {
     kembali(res, '/pesanan', err.message, 'danger');
@@ -89,6 +91,7 @@ const tambahPesananAdmin = async (req, res) => {
     const nomor = await pesananModel.create({
       penggunaId: req.body.pengguna_id, produkId: req.body.produk_id, jumlah: req.body.jumlah,
     });
+    notifikasi.kirimPesananBaru(nomor);
     kembali(res, '/admin?tab=pesanan', `Pesanan ${nomor} berhasil dibuat.`);
   } catch (err) { kembali(res, '/admin?tab=pesanan', err.message, 'danger'); }
 };
