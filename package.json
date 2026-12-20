@@ -1,11 +1,12 @@
 {
   "name": "paw-project-chatbotai",
   "version": "1.0.0",
-  "description": "PPAW Week 7 - Chatbot AI untuk Meningkatkan Interaksi Pengguna pada Platform Web",
+  "description": "PAW Week 7 - Chatbot AI untuk Meningkatkan Interaksi Pengguna pada Platform Web",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "bot": "node bot.js",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
