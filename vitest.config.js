@@ -11,14 +11,14 @@ export default defineConfig({
       reporter: ['text', 'html'],
       include: [
         'controllers/**',
+        'handler/**',
         'middlewares/**',
         'services/**',
         'models/produkModel.js',
         'routes/**',
         'utils/**',
-        'app.js',
+        'server.js',
       ],
-      exclude: ['routes/chat.routes.js'], // duplikat dari apiRoutes, tidak dipakai app.js
     },
   },
 });
