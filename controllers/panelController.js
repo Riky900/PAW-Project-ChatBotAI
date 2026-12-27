@@ -5,7 +5,7 @@ const percakapanModel = require('../models/percakapanModel');
 const produkModel = require('../models/produkModel');
 const userModel = require('../models/userModel');
 const statistikModel = require('../models/statistikModel');
-const notifikasi = require('../services/notifikasi.service');
+const notifikasi = require('../utils/notifikasi');
 
 const kembali = (res, url, pesan, tipe = 'success') =>
   res.redirect(`${url}${url.includes('?') ? '&' : '?'}pesan=${encodeURIComponent(pesan)}&tipe=${tipe}`);

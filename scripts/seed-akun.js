@@ -1,6 +1,7 @@
 // Mengisi data awal: akun demo (admin, manager, pelanggan), FAQ, dan contoh pesanan.
 // Jalankan SETELAH schema.sql dan schema_auth.sql:   node scripts/seed-akun.js
-const db = require('../config/database');
+const { QueryTypes } = require('sequelize');
+const { sequelize } = require('../config/database');
 const userModel = require('../models/userModel');
 const pesananModel = require('../models/pesananModel');
 const { hashPassword } = require('../utils/auth');
@@ -27,27 +28,36 @@ const FAQ = [
       console.log('Dibuat     :', a.email, '/', a.password, `(${a.role})`);
     }
 
-    const [cekFaq] = await db.query('SELECT COUNT(*) AS n FROM faq');
-    if (cekFaq[0].n === 0) {
+    const [cekFaq] = await sequelize.query('SELECT COUNT(*) AS n FROM faq', { type: QueryTypes.SELECT });
+    if (cekFaq.n === 0) {
       for (const [q, k, j] of FAQ) {
-        await db.query('INSERT INTO faq (pertanyaan, kata_kunci, jawaban, aktif) VALUES (?, ?, ?, 1)', [q, k, j]);
+        await sequelize.query('INSERT INTO faq (pertanyaan, kata_kunci, jawaban, aktif) VALUES (?, ?, ?, 1)', {
+          replacements: [q, k, j],
+        });
       }
       console.log('FAQ awal ditambahkan:', FAQ.length);
     }
 
     const rina = await userModel.findByEmail('rina@sigapchat.local');
-    const [cek] = await db.query('SELECT COUNT(*) AS n FROM pesanan WHERE pengguna_id = ?', [rina.id]);
-    const [produk] = await db.query('SELECT id FROM produk ORDER BY id LIMIT 2');
-    if (cek[0].n === 0 && produk.length) {
+    const [cek] = await sequelize.query('SELECT COUNT(*) AS n FROM pesanan WHERE pengguna_id = ?', {
+      replacements: [rina.id],
+      type: QueryTypes.SELECT,
+    });
+    const produk = await sequelize.query('SELECT id FROM produk ORDER BY id LIMIT 2', {
+      type: QueryTypes.SELECT,
+    });
+    if (cek.n === 0 && produk.length) {
       const n1 = await pesananModel.create({ penggunaId: rina.id, produkId: produk[0].id, jumlah: 1 });
       const n2 = await pesananModel.create({ penggunaId: rina.id, produkId: produk[produk.length - 1].id, jumlah: 2 });
-      await db.query("UPDATE pesanan SET status = 'Dikirim' WHERE nomor_pesanan = ?", [n2]);
+      await sequelize.query("UPDATE pesanan SET status = 'Dikirim' WHERE nomor_pesanan = ?", {
+        replacements: [n2],
+      });
       console.log('Contoh pesanan:', n1, n2);
     }
     console.log('Selesai.');
   } catch (err) {
     console.error('Seed gagal:', err.message);
   } finally {
-    await db.end();
+    await sequelize.close();
   }
 })();

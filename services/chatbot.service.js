@@ -1,23 +1,27 @@
-const { GoogleGenAI } = require('@google/genai');
-const config = require('../config/config');
-const produkModel = require('./produkModel');
+// services/chatbot.service.js
+// Dipindahkan dari models/chatbotModel.js karena berisi logika layanan AI + fallback lokal, bukan model tabel DB.
+const { ai, MODEL_NAME } = require('../config/gemini');
+const produkModel = require('../models/produkModel');
 const { formatRupiah } = require('../utils/formatter');
+const { CHAT_RULES } = require('../utils/rules');
 
-// Inisialisasi SDK Gemini
-const ai = new GoogleGenAI({ apiKey: config.GEMINI_API_KEY });
-
+/**
+ * Membalas pesan pelanggan menggunakan pencocokan produk lokal, Gemini AI, atau fallback rule-based.
+ * @param {string} pesan - Pesan teks dari pengguna.
+ * @returns {Promise<string>} Teks balasan chatbot.
+ */
 const balas = async (pesan) => {
   const teks = String(pesan || '').toLowerCase().trim();
 
   if (!teks) return 'Silakan ketik pertanyaanmu.';
 
-  // 1. Cek produk lokal terlebih dahulu (WAJIB pakai await karena dari database)
+  // 1. Cek produk lokal terlebih dahulu
   const p = await produkModel.cariDalamTeks(teks);
   if (p) {
     return `${p.nama}: ${formatRupiah(p.harga)}, stok tersedia ${p.stok} unit.\nDeskripsi: ${p.deskripsi}`;
   }
 
-  // 2. Coba panggil Gemini API dengan membawa data katalog produk dari database
+  // 2. Panggil Gemini API dengan membawa data katalog produk dari database
   try {
     const semuaProduk = await produkModel.getAll();
     const katalogTeks = semuaProduk
@@ -27,14 +31,14 @@ const balas = async (pesan) => {
       )
       .join('\n');
 
-    const prompt = `Anda adalah asisten virtual toko online "ChatBot AI Store". 
+    const prompt = `Anda adalah asisten virtual toko online "ChatBot AI Store".
 Gunakan data katalog produk toko kami berikut ini sebagai referensi jika pelanggan bertanya soal produk, rekomendasi, harga, stok, atau spesifikasi:
 ${katalogTeks}
 
 Jawab pertanyaan pelanggan berikut dengan ramah, singkat, dan natural dalam bahasa Indonesia: "${pesan}"`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: MODEL_NAME,
       contents: prompt,
     });
 
@@ -42,19 +46,20 @@ Jawab pertanyaan pelanggan berikut dengan ramah, singkat, dan natural dalam baha
       return response.text;
     }
   } catch (error) {
-    console.error("Gagal terhubung ke Gemini API, menggunakan mode cerdas lokal:", error.message);
+    console.error('Gagal terhubung ke Gemini API, menggunakan mode cerdas lokal:', error.message);
   }
 
-  // 3. Smart Fallback (Jaminan web tetap membalas dengan natural jika API key token sedang restricted)
+  // 3. Smart Fallback berbasis rule lokal
   if (teks.includes('halo') || teks.includes('hai') || teks.includes('hi')) {
     return 'Halo! Selamat datang di ChatBot AI Store. Ada yang bisa saya bantu terkait produk atau informasi toko kami?';
-  } else if (teks.includes('jam') || teks.includes('buka') || teks.includes('operasional')) {
-    return 'Chatbot aktif 24 jam. Tim customer service manusia tersedia setiap hari pukul 08.00-21.00 WIB.';
-  } else if (teks.includes('pesanan') || teks.includes('order') || teks.includes('kirim')) {
-    return 'Pesanan kamu sedang diproses dan berada dalam jalur pengiriman cepat.';
+  }
+  if (teks.includes('jam') || teks.includes('buka') || teks.includes('operasional')) {
+    return `Chatbot aktif 24 jam. Jam layanan toko: ${CHAT_RULES.jamLayanan}`;
+  }
+  if (teks.includes('pesanan') || teks.includes('order') || teks.includes('kirim')) {
+    return CHAT_RULES.infoCekPesanan;
   }
 
-  // Fallback umum jika teks bebas
   return `Terima kasih atas pertanyaannya! Mengenai "${pesan}", tim kami di ChatBot AI Store siap membantu Anda lebih lanjut melalui layanan pelanggan. Ada hal lain yang ingin ditanyakan seputar produk kami?`;
 };
 

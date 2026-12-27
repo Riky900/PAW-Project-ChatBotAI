@@ -3,8 +3,8 @@ const userModel = require('../models/userModel');
 const { hashPassword, cekPassword, setCookieLogin, hapusCookie } = require('../utils/auth');
 const { halamanAwal } = require('../middlewares/auth');
 const { bersihkanTeks } = require('../utils/sanitize');
+const { ROLES } = require('../utils/rules');
 
-const ROLES = ['pelanggan', 'admin', 'manager'];
 // Admin & manager mendaftar memakai kode akses (bisa diubah lewat .env)
 const KODE_AKSES = {
   admin: process.env.ADMIN_CODE || 'makkauhijau',

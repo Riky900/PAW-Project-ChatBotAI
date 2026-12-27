@@ -1,20 +1,27 @@
 // middlewares/validateChatInput.js
-function validateChatInput(req, res, next) {
-  const { message } = req.body;
+// Middleware validasi input pesan chat menggunakan batas karakter dari utils/rules.js.
+const { CHAT_RULES } = require('../utils/rules');
 
-  // Cek apakah pesan kosong atau bukan string
+/**
+ * Memvalidasi bahwa payload pesan chat tidak kosong, berupa string, dan tidak melebihi batas karakter.
+ * @param {import('express').Request} req - Objek request Express.
+ * @param {import('express').Response} res - Objek response Express.
+ * @param {import('express').NextFunction} next - Fungsi next middleware.
+ */
+function validateChatInput(req, res, next) {
+  const { message } = req.body || {};
+
   if (!message || typeof message !== 'string' || message.trim() === '') {
     return res.status(400).json({
       success: false,
-      message: 'Pesan tidak boleh kosong dan harus berupa teks.'
+      message: 'Pesan tidak boleh kosong dan harus berupa teks.',
     });
   }
 
-  // Batasi panjang pesan (misal maksimal 500 karakter) untuk mencegah spam
-  if (message.length > 500) {
+  if (message.length > CHAT_RULES.maxMessageLength) {
     return res.status(400).json({
       success: false,
-      message: 'Pesan terlalu panjang (maksimal 500 karakter).'
+      message: `Pesan terlalu panjang (maksimal ${CHAT_RULES.maxMessageLength} karakter).`,
     });
   }
 

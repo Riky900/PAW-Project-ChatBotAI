@@ -1,94 +1,180 @@
 // models/pesananModel.js
-// Model pesanan (tabel `pesanan`). Dipakai oleh chatCerdasController dan panelController.
-const db = require('../config/database');
+// Model Sequelize untuk tabel `pesanan`. Dipakai oleh chatCerdasController, panelController, dan botCommandHandler.
+const { DataTypes, QueryTypes } = require('sequelize');
+const { sequelize } = require('../config/database');
+const { STATUS_PESANAN, PESANAN_RULES } = require('../utils/rules');
 
-const STATUS = ['Menunggu Pembayaran', 'Diproses', 'Dikirim', 'Selesai', 'Dibatalkan'];
+const STATUS = STATUS_PESANAN;
 
-// Satu pesanan milik pengguna tertentu (dipakai chatbot: pelanggan hanya boleh lihat pesanannya sendiri)
+const Pesanan = sequelize.define(
+  'pesanan',
+  {
+    id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+    nomor_pesanan: { type: DataTypes.STRING(30), allowNull: false, unique: true },
+    pengguna_id: { type: DataTypes.INTEGER, allowNull: false },
+    produk_id: { type: DataTypes.INTEGER, allowNull: true },
+    nama_produk: { type: DataTypes.STRING(100), allowNull: false },
+    jumlah: { type: DataTypes.INTEGER, allowNull: false },
+    total: { type: DataTypes.INTEGER, allowNull: false },
+    status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'Diproses' },
+    estimasi_tiba: { type: DataTypes.DATEONLY, allowNull: true },
+    dibuat: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+  },
+  { tableName: 'pesanan', timestamps: false }
+);
+
+/**
+ * Mengambil satu pesanan milik pengguna tertentu berdasarkan nomor pesanan.
+ * @param {string} nomor - Nomor pesanan (contoh: ORD-1001).
+ * @param {number|string} penggunaId - ID pelanggan pemilik pesanan.
+ * @returns {Promise<Object|undefined>} Data pesanan atau undefined.
+ */
 const findForUser = async (nomor, penggunaId) => {
-  const [rows] = await db.query(
-    'SELECT * FROM pesanan WHERE nomor_pesanan = ? AND pengguna_id = ? LIMIT 1',
-    [String(nomor), Number(penggunaId)]
-  );
-  return rows[0];
+  const row = await Pesanan.findOne({
+    where: { nomor_pesanan: String(nomor), pengguna_id: Number(penggunaId) },
+    raw: true,
+  });
+  return row || undefined;
 };
 
-// Semua pesanan milik satu pelanggan (halaman "Pesanan Saya")
+/**
+ * Mengambil seluruh pesanan milik satu pelanggan.
+ * @param {number|string} penggunaId - ID pelanggan.
+ * @returns {Promise<Array<Object>>} Daftar pesanan.
+ */
 const listByUser = async (penggunaId) => {
-  const [rows] = await db.query(
-    'SELECT * FROM pesanan WHERE pengguna_id = ? ORDER BY id DESC',
-    [Number(penggunaId)]
-  );
-  return rows;
+  return Pesanan.findAll({
+    where: { pengguna_id: Number(penggunaId) },
+    order: [['id', 'DESC']],
+    raw: true,
+  });
 };
 
-// Semua pesanan + nama pelanggan (panel admin)
+/**
+ * Mengambil seluruh pesanan beserta nama pelanggan (untuk panel admin).
+ * @returns {Promise<Array<Object>>} Daftar seluruh pesanan.
+ */
 const listAll = async () => {
-  const [rows] = await db.query(
+  return sequelize.query(
     `SELECT p.*, u.nama AS nama_pelanggan
      FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id
-     ORDER BY p.id DESC`
+     ORDER BY p.id DESC`,
+    { type: QueryTypes.SELECT }
   );
-  return rows;
 };
 
-// Satu pesanan berdasarkan nomor + nama pelanggan + sisa stok produk (untuk notifikasi Telegram)
+/**
+ * Mengambil detail satu pesanan beserta nama pelanggan dan sisa stok produk (untuk notifikasi Telegram).
+ * @param {string} nomor - Nomor pesanan.
+ * @returns {Promise<Object|undefined>} Detail pesanan atau undefined.
+ */
 const findByNomor = async (nomor) => {
-  const [rows] = await db.query(
+  const rows = await sequelize.query(
     `SELECT p.*, u.nama AS nama_pelanggan, pr.stok AS sisa_stok
      FROM pesanan p
      JOIN pengguna u ON u.id = p.pengguna_id
      LEFT JOIN produk pr ON pr.id = p.produk_id
-     WHERE p.nomor_pesanan = ? LIMIT 1`,
-    [String(nomor)]
+     WHERE p.nomor_pesanan = :nomor LIMIT 1`,
+    { replacements: { nomor: String(nomor) }, type: QueryTypes.SELECT }
   );
   return rows[0];
 };
 
-// N pesanan terbaru + nama pelanggan (untuk command /pesanan)
+/**
+ * Mengambil N pesanan terbaru beserta nama pelanggan (untuk command Telegram /pesanan).
+ * @param {number} [batas=5] - Jumlah maksimum pesanan yang diambil.
+ * @returns {Promise<Array<Object>>} Daftar pesanan terbaru.
+ */
 const listTerbaru = async (batas = 5) => {
-  const [rows] = await db.query(
+  return sequelize.query(
     `SELECT p.*, u.nama AS nama_pelanggan
      FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id
-     ORDER BY p.id DESC LIMIT ?`,
-    [Number(batas)]
+     ORDER BY p.id DESC LIMIT :batas`,
+    { replacements: { batas: Number(batas) }, type: QueryTypes.SELECT }
   );
-  return rows;
 };
 
-// Buat pesanan baru, kembalikan nomor pesanan (contoh: ORD-1001)
+/**
+ * Membuat pesanan baru secara transaksional (validasi jumlah, pengurangan stok atomik, insert pesanan).
+ * @param {Object} params - Parameter pesanan ({ penggunaId, produkId, jumlah }).
+ * @returns {Promise<string>} Nomor pesanan baru (contoh: ORD-1001).
+ */
 const create = async ({ penggunaId, produkId, jumlah }) => {
   const qty = Number(jumlah);
-  if (!Number.isInteger(qty) || qty < 1 || qty > 1000) {
-    throw new Error('Jumlah harus bilangan bulat antara 1 dan 1000.');
+  if (!Number.isInteger(qty) || qty < PESANAN_RULES.minJumlah || qty > PESANAN_RULES.maxJumlah) {
+    throw new Error(
+      `Jumlah harus bilangan bulat antara ${PESANAN_RULES.minJumlah} dan ${PESANAN_RULES.maxJumlah}.`
+    );
   }
 
-  const [[produk]] = await db.query('SELECT id, nama, harga, stok FROM produk WHERE id = ?', [Number(produkId)]);
-  if (!produk) throw new Error('Produk tidak ditemukan.');
+  return sequelize.transaction(async (t) => {
+    const [produk] = await sequelize.query(
+      'SELECT id, nama, harga, stok FROM produk WHERE id = :id LIMIT 1',
+      { replacements: { id: Number(produkId) }, type: QueryTypes.SELECT, transaction: t }
+    );
+    if (!produk) throw new Error('Produk tidak ditemukan.');
 
-  const [[pengguna]] = await db.query('SELECT id FROM pengguna WHERE id = ?', [Number(penggunaId)]);
-  if (!pengguna) throw new Error('Pelanggan tidak ditemukan.');
+    const [pengguna] = await sequelize.query(
+      'SELECT id FROM pengguna WHERE id = :id LIMIT 1',
+      { replacements: { id: Number(penggunaId) }, type: QueryTypes.SELECT, transaction: t }
+    );
+    if (!pengguna) throw new Error('Pelanggan tidak ditemukan.');
 
-  // Kurangi stok secara atomik; gagal jika stok tidak cukup
-  const [upd] = await db.query('UPDATE produk SET stok = stok - ? WHERE id = ? AND stok >= ?', [qty, produk.id, qty]);
-  if (upd.affectedRows === 0) throw new Error(`Stok ${produk.nama} tidak cukup.`);
+    // Pengurangan stok atomik di dalam transaksi
+    const [, meta] = await sequelize.query(
+      'UPDATE produk SET stok = stok - :qty WHERE id = :id AND stok >= :qty',
+      { replacements: { qty, id: produk.id }, transaction: t }
+    );
+    const affectedRows = meta && typeof meta.affectedRows === 'number' ? meta.affectedRows : meta;
+    if (!affectedRows) throw new Error(`Stok ${produk.nama} tidak cukup.`);
 
-  const [[{ berikut }]] = await db.query('SELECT COALESCE(MAX(id), 0) + 1 AS berikut FROM pesanan');
-  const nomor = 'ORD-' + (1000 + Number(berikut));
+    const [{ berikut }] = await sequelize.query(
+      'SELECT COALESCE(MAX(id), 0) + 1 AS berikut FROM pesanan',
+      { type: QueryTypes.SELECT, transaction: t }
+    );
+    const nomor = 'ORD-' + (1000 + Number(berikut));
 
-  await db.query(
-    `INSERT INTO pesanan (nomor_pesanan, pengguna_id, produk_id, nama_produk, jumlah, total, status)
-     VALUES (?, ?, ?, ?, ?, ?, 'Diproses')`,
-    [nomor, pengguna.id, produk.id, produk.nama, qty, produk.harga * qty]
-  );
-  return nomor;
+    await Pesanan.create(
+      {
+        nomor_pesanan: nomor,
+        pengguna_id: pengguna.id,
+        produk_id: produk.id,
+        nama_produk: produk.nama,
+        jumlah: qty,
+        total: produk.harga * qty,
+        status: 'Diproses',
+      },
+      { transaction: t }
+    );
+
+    return nomor;
+  });
 };
 
-// Ubah status (dan estimasi tiba) oleh admin
+/**
+ * Memperbarui status dan estimasi tiba pesanan oleh admin.
+ * @param {number|string} id - ID pesanan.
+ * @param {string} status - Status pesanan baru.
+ * @param {string|null} [estimasiTiba] - Tanggal estimasi tiba format YYYY-MM-DD.
+ * @returns {Promise<void>}
+ */
 const updateStatus = async (id, status, estimasiTiba) => {
   if (!STATUS.includes(status)) throw new Error('Status pesanan tidak valid.');
   const estimasi = estimasiTiba && /^\d{4}-\d{2}-\d{2}$/.test(estimasiTiba) ? estimasiTiba : null;
-  await db.query('UPDATE pesanan SET status = ?, estimasi_tiba = ? WHERE id = ?', [status, estimasi, Number(id)]);
+  await Pesanan.update(
+    { status, estimasi_tiba: estimasi },
+    { where: { id: Number(id) } }
+  );
 };
 
-module.exports = { STATUS, findForUser, listByUser, listAll, findByNomor, listTerbaru, create, updateStatus };
+module.exports = {
+  Pesanan,
+  STATUS,
+  findForUser,
+  listByUser,
+  listAll,
+  findByNomor,
+  listTerbaru,
+  create,
+  updateStatus,
+};

@@ -3,7 +3,7 @@
 require('dotenv').config();
 const { generateChatDetail } = require('../services/gemini.service');
 const { MODEL_NAME } = require('../config/gemini');
-const db = require('../config/database');
+const { sequelize } = require('../config/database');
 
 const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (arr) => {
@@ -74,6 +74,6 @@ async function panggil(prompt) {
   console.table(baris);
   console.log('Catatan: token "n/a" berarti provider tidak mengirim usageMetadata (atau jawaban memakai fallback 503).');
 
-  await db.end().catch(() => {});
+  await sequelize.close().catch(() => {});
   process.exit(0);
 })();

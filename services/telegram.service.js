@@ -1,7 +1,6 @@
-// Satu-satunya tempat yang berbicara langsung dengan Telegram Bot API (prinsip DRY).
-const config = require('../config/config');
-
-const API = 'https://api.telegram.org';
+// services/telegram.service.js
+// Satu-satunya layanan yang berkomunikasi langsung dengan Telegram Bot API (prinsip DRY).
+const configTelegram = require('../config/configTelegram');
 
 class TelegramError extends Error {
   constructor(kode, message, status) {
@@ -12,7 +11,7 @@ class TelegramError extends Error {
   }
 }
 
-const token = () => config.TELEGRAM_BOT_TOKEN;
+const token = () => configTelegram.getToken();
 
 // Token tidak boleh bocor ke log atau pesan error
 const sembunyikanToken = (teks) => {
@@ -20,16 +19,27 @@ const sembunyikanToken = (teks) => {
   return t ? String(teks).split(t).join('***') : String(teks);
 };
 
-// Pesan dikirim dengan parse_mode HTML, jadi input pengguna harus di-escape
+/**
+ * Meng-escape karakter HTML agar aman dikirim dengan parse_mode HTML Telegram.
+ * @param {string|number} teks - Teks mentah.
+ * @returns {string} Teks yang sudah aman dari injeksi tag HTML.
+ */
 const escapeHtml = (teks) =>
   String(teks ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const panggil = async (method, body = {}, { timeoutMs = 10000 } = {}) => {
+/**
+ * Memanggil method Telegram Bot API melalui HTTP POST.
+ * @param {string} method - Nama method Bot API (misal: sendMessage, getUpdates, getMe).
+ * @param {Object} [body={}] - Payload JSON request.
+ * @param {Object} [options={}] - Opsi tambahan ({ timeoutMs }).
+ * @returns {Promise<any>} Properti `result` dari respons Telegram.
+ */
+const panggil = async (method, body = {}, { timeoutMs = configTelegram.requestTimeoutMs } = {}) => {
   if (!token()) throw new TelegramError('TOKEN_MISSING', 'TELEGRAM_BOT_TOKEN belum diisi di .env');
 
   let res;
   try {
-    res = await fetch(`${API}/bot${token()}/${method}`, {
+    res = await fetch(`${configTelegram.apiBaseUrl}/bot${token()}/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -47,7 +57,13 @@ const panggil = async (method, body = {}, { timeoutMs = 10000 } = {}) => {
   return data.result;
 };
 
-const kirimPesan = async (teks, chatId = config.TELEGRAM_CHAT_ID) => {
+/**
+ * Mengirim pesan HTML ke chat Telegram tertentu.
+ * @param {string} teks - Isi pesan berformat HTML.
+ * @param {string|number} [chatId] - Chat ID tujuan (default: TELEGRAM_CHAT_ID).
+ * @returns {Promise<Object>} Objek pesan terkirim dari Telegram.
+ */
+const kirimPesan = async (teks, chatId = configTelegram.getChatId()) => {
   if (!chatId) throw new TelegramError('CHAT_ID_MISSING', 'TELEGRAM_CHAT_ID belum diisi di .env');
   return panggil('sendMessage', {
     chat_id: chatId,
@@ -57,8 +73,11 @@ const kirimPesan = async (teks, chatId = config.TELEGRAM_CHAT_ID) => {
   });
 };
 
-// Untuk notifikasi dari proses bisnis. TIDAK PERNAH melempar error,
-// jadi kalau Telegram gagal, proses bisnis tetap berhasil.
+/**
+ * Mengirim notifikasi dari proses bisnis. Tidak pernah melempar error ke pemanggil.
+ * @param {string} teks - Pesan notifikasi.
+ * @returns {Promise<boolean>} True jika berhasil terkirim, false jika gagal.
+ */
 const kirimNotifikasi = async (teks) => {
   try {
     await kirimPesan(teks);
@@ -69,8 +88,13 @@ const kirimNotifikasi = async (teks) => {
   }
 };
 
-// Long polling: Telegram menahan permintaan sampai ada update baru atau timeout habis
-const getUpdates = (offset, timeoutDetik = 30) =>
+/**
+ * Mengambil update pesan masuk melalui long polling.
+ * @param {number} offset - ID update terakhir + 1.
+ * @param {number} [timeoutDetik] - Durasi long polling dalam detik.
+ * @returns {Promise<Array<Object>>} Daftar objek update Telegram.
+ */
+const getUpdates = (offset, timeoutDetik = configTelegram.pollingTimeoutSeconds) =>
   panggil(
     'getUpdates',
     { offset, timeout: timeoutDetik, allowed_updates: ['message'] },
@@ -81,5 +105,12 @@ const getMe = () => panggil('getMe');
 const hapusWebhook = () => panggil('deleteWebhook');
 
 module.exports = {
-  TelegramError, escapeHtml, panggil, kirimPesan, kirimNotifikasi, getUpdates, getMe, hapusWebhook,
+  TelegramError,
+  escapeHtml,
+  panggil,
+  kirimPesan,
+  kirimNotifikasi,
+  getUpdates,
+  getMe,
+  hapusWebhook,
 };
