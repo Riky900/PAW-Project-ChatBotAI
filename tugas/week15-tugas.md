@@ -16,8 +16,12 @@
 - **Teknologi yang Digunakan**: Node.js, Express.js, EJS, MySQL, Sequelize ORM, `@google/genai`, Telegram Bot API, Vitest, Supertest.
 
 ### Screenshot Tampilan Aplikasi
-> *(Silakan lengkapi screenshot tampilan aplikasi terbaru pada folder `tugas/screenshots/week15/` lalu sesuaikan tautan berikut)*
-> - `![Halaman Login & Katalog](./screenshots/week15/01-tampilan-aplikasi.png)`
+![Halaman Katalog dan Chatbot](./screenshots/week15/01-tampilan-aplikasi.png)
+![Halaman login](./screenshots/week15/02-login.png)
+![Panel Admin](./screenshots/week15/03-panel-admin.png)
+
+
+Tampilan halaman katalog produk dengan widget chatbot setelah login sebagai pelanggan.
 
 ---
 
@@ -137,9 +141,9 @@ Pengujian ulang dilakukan menggunakan **Vitest** (Unit Test, Integration Test, d
 
 ## 5. Link Video End-to-End Testing
 
-> *(Rekam screen recording pengujian aplikasi secara end-to-end — menampilkan login, fitur utama, minimal satu skenario berhasil dan satu skenario gagal/validasi ditolak — lalu tempelkan tautannya di bawah ini)*
+Video berupa screen recording yang menampilkan server berjalan, endpoint monitoring, login pelanggan, chatbot, pembuatan pesanan (skenario berhasil), serta validasi yang ditolak (skenario gagal).
 
-- **Tautan Video E2E Testing**: `[ISI LINK YOUTUBE / GOOGLE DRIVE DI SINI]`
+- **Tautan Video E2E Testing**: https://drive.google.com/file/d/1dAgACPDNct0Wu4dDGS1qyMmW5WWpMRUp/view?usp=sharing
 
 ---
 
@@ -192,6 +196,7 @@ Format log telah memastikan tidak ada password, token, API key, atau data sensit
 ### Analisis & Kendala
 - Pengujian load testing sebanyak 800 request dengan concurrency 20 berjalan **tanpa error** (`0` error 4xx, `0` error 5xx, `0` timeout).
 - Endpoint render HTML EJS (`GET /`) memiliki latensi `p50` lebih tinggi (`46.55 ms`, `399.23 RPS`) dibanding endpoint JSON ringan (`/api/status` `12.48 ms`, `1531.74 RPS`) karena adanya proses kompilasi/rendering template EJS.
+- Saat pengujian manual melalui browser sempat muncul dua gangguan sesaat: (1) satu permintaan chat dijawab pesan cadangan "layanan AI sedang lambat" (`AI_GAGAL`) padahal pemanggilan langsung ke Gemini berhasil, dan (2) satu notifikasi Telegram gagal dengan pesan timeout. Pada kedua kasus aplikasi tidak crash dan proses utama (chat dan pembuatan pesanan) tetap berjalan, sesuai mekanisme error handling. Setelah diulang, keduanya berhasil.
 - Pada lingkungan pengujian saat MySQL XAMPP tidak aktif, endpoint `GET /ready` secara tepat mengembalikan status `503 Service Unavailable` dengan `database: "disconnected"` sehingga status kesiapan dependensi dapat terdeteksi tanpa menjatuhkan proses server.
 
 ---
